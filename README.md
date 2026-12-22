@@ -243,14 +243,3 @@ On Linux/macOS: `TEST_MONGO_URI=mongodb://127.0.0.1:27017 npm run test:integrati
 
 It creates test accounts, exercises the real HTTP API and MongoDB, checks authorization and private SSE events, tests review uniqueness and validates fault and store regression flows. Without TEST_MONGO_URI the integration test is skipped. The build produces the client in `client/dist`; this is a local development starter, not a production deployment.
 
-## Important next steps for a portfolio-quality project
-
-- Connect professional onboarding to actual vetted verification processes and secure document handling. **Do not collect real credentials in this demo.**
-- Add admin revocation/reverification of profiles, moderation of reviews, availability scheduling, report resolution and support processes.
-- Connect SSE to a shared pub/sub service such as Redis for multi-instance deployment; add session revocation and robust load testing.
-- Move products into the database and implement inventory and fulfillment.
-- Add authenticated payment webhooks, idempotency, reconciliation, cancellation/refund processes and retries before live payment use.
-- Add production HTTPS, secure cookies, a same-origin reverse proxy, persistent/shared rate limiting, password reset, email verification, monitoring and a secret manager before deploying.
-- Only list features on your resume after personally running and understanding them. This is a new implementation aligned to the paper, not the original published code.
-
-See INTERVIEW_GUIDE.md for practice questions and project explanation.
