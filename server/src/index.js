@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -22,16 +23,38 @@ if (!JWT_SECRET || JWT_SECRET.length < 32 || !MONGO_URI) {
   console.error('Set MONGO_URI and JWT_SECRET (at least 32 characters) in server/.env');
   process.exit(1);
 }
-const origin = process.env.APP_ORIGIN || 'http://localhost:5173';
+// Render provides a public HTTPS URL and port. Keep the original local defaults.
+const isRender = process.env.RENDER === 'true';
+const origin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
 const port = Number(process.env.PORT || 5000);
-const cookie = { httpOnly: true, secure: process.env.COOKIE_SECURE === 'true', sameSite: 'strict', path: '/' };
+const cookie = { httpOnly: true, secure: isRender || process.env.COOKIE_SECURE === 'true', sameSite: 'strict', path: '/' };
 const firebase = FIREBASE_PROJECT_ID ? initializeApp({ credential: applicationDefault(), projectId: FIREBASE_PROJECT_ID }) : null;
 // Only test credentials are accepted by this learning project.
 const razorpay = RAZORPAY_KEY_ID?.startsWith('rzp_test_') && RAZORPAY_KEY_SECRET
   ? new Razorpay({ key_id: RAZORPAY_KEY_ID, key_secret: RAZORPAY_KEY_SECRET }) : null;
 const app = express();
 app.disable('x-powered-by');
-app.use(helmet());
+if (isRender) {
+  app.set('trust proxy', 1);
+  // Serve the React application with an explicit CSP that allows the Razorpay
+  // test checkout's HTTPS scripts, frames and network requests.
+  const rz = 'https://*.razorpay.com';
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        scriptSrc: ["'self'", rz],
+        frameSrc: ["'self'", rz],
+        connectSrc: ["'self'", rz],
+        imgSrc: ["'self'", 'data:', rz],
+        styleSrc: ["'self'", "'unsafe-inline'", rz],
+        fontSrc: ["'self'", 'data:', rz]
+      }
+    },
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
+  }));
+} else {
+  app.use(helmet());
+}
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
@@ -160,6 +183,13 @@ app.post('/api/orders/:id/verify', requireUser, customer, wrap(async (req, res) 
   res.json(saved);
 }));
 app.use('/api', (req, res) => res.status(404).json({ message: 'API route not found' }));
+if (isRender) {
+  // The production Vite build lives in client/dist. API requests remain
+  // same-origin so cookie authentication and SSE need no cross-site proxy.
+  const frontend = fileURLToPath(new URL('../../client/dist/', import.meta.url));
+  app.use(express.static(frontend));
+  app.get('*', (req, res) => res.sendFile('index.html', { root: frontend }));
+}
 app.use((error, req, res, next) => {
   if (error.code === 11000) return res.status(409).json({ message: 'This record already exists' });
   if (error instanceof mongoose.Error.ValidationError) return res.status(400).json({ message: 'Invalid record data' });
@@ -171,4 +201,4 @@ app.use((error, req, res, next) => {
 });
 await mongoose.connect(MONGO_URI);
 await Promise.all([User.init(), Fault.init(), Booking.init(), Order.init(), Electrician.init(), Review.init()]);
-app.listen(port, '127.0.0.1', () => console.log('ElectroFix API listening on http://localhost:' + port));
+app.listen(port, isRender ? '0.0.0.0' : '127.0.0.1', () => console.log('ElectroFix API listening on http://localhost:' + port));
